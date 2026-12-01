@@ -7,6 +7,7 @@ Phase 2 (CPU): Train `v1_gbdt_58f` and `v1_gbdt_80f` from scratch on each bit-de
 
 from __future__ import annotations
 
+import argparse
 import json
 import subprocess
 import sys
@@ -17,38 +18,12 @@ import numpy as np
 import torch
 
 from cameralog_solver import CANDIDATE_CURVE_IDS, DATA_ROOT_DEFAULT
-from cameralog_solver.models.gbdt_ranker import PhysicsGBDTSolver
+from cameralog_solver.models.gbdt_ranker import PhysicsGBDTSolver, project_cand_v2_to_v1_58
 from cameralog_solver.resources import managed_job, parse_monitor_gpu_ids, release_gpu_memory
 
 N_CURVES = len(CANDIDATE_CURVE_IDS)
 LINEAR_TOE_CURVES = {"arri_logc3", "arri_logc4", "dji_dlog", "sony_slog3", "canon_clog3", "red_log3g10"}
 TWIN_GAMUT_CURVES = {"apple_log", "apple_log2", "fuji_flog2", "fuji_flog2c"}
-
-
-def _build_v2_to_v1_58_mapper() -> tuple[list[str], list[str]]:
-    v1_names = [str(x) for x in np.load(DATA_ROOT_DEFAULT / "features_cache" / "train_cache.npz")["candidate_feature_names"]]
-    v2_names = [str(x) for x in np.load(DATA_ROOT_DEFAULT / "features_cache_v2" / "train_cache.npz")["candidate_feature_names"]]
-    return v1_names, v2_names
-
-
-def map_cand_v2_to_v1_58(cand_v2: np.ndarray, v1_names: list[str], v2_names: list[str]) -> np.ndarray:
-    idx_map = {n: i for i, n in enumerate(v2_names)}
-    n, k, _ = cand_v2.shape
-    out = np.zeros((n, k, len(v1_names)), dtype=np.float32)
-    p98 = cand_v2[:, :, idx_map["gamut_purity_p98"]]
-    denom = np.maximum(p98, 0.05) + 0.05
-
-    for j, name in enumerate(v1_names):
-        if name in idx_map:
-            out[:, :, j] = cand_v2[:, :, idx_map[name]]
-        elif name == "edge_collinear_dark":
-            out[:, :, j] = 0.5 * (cand_v2[:, :, idx_map["edge_collinear_toe"]] + cand_v2[:, :, idx_map["edge_collinear_lowmid"]])
-        elif name.startswith("gamut_sector_p95_"):
-            sec_i = name.split("_")[-1]
-            out[:, :, j] = cand_v2[:, :, idx_map[f"gamut_sector_rel_{sec_i}"]] * denom
-        else:
-            raise KeyError(f"Unmapped v1 feature: {name}")
-    return out
 
 
 def _eval_predictions(
@@ -134,18 +109,22 @@ def _export_inv_preds_only(ablation_dir: Path, runs_dir: Path) -> None:
 
 
 def main() -> int:
-    ablation_dir = DATA_ROOT_DEFAULT / "ablation_bitdepth"
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--ablation-root", type=Path, default=DATA_ROOT_DEFAULT / "ablation_bitdepth")
+    ap.add_argument("--gpu-export-only", action="store_true")
+    args = ap.parse_args()
+
+    ablation_dir = args.ablation_root.resolve()
     runs_dir = ablation_dir / "runs"
 
-    if "--gpu-export-only" in sys.argv:
+    if args.gpu_export_only:
         _export_inv_preds_only(ablation_dir, runs_dir)
         return 0
 
     # Phase 1: Isolated subprocess exports GPU predictions and completely frees CUDA context (0 MiB)!
-    subprocess.run([sys.executable, __file__, "--gpu-export-only"], check=True)
+    subprocess.run([sys.executable, __file__, "--ablation-root", str(ablation_dir), "--gpu-export-only"], check=True)
 
     # Phase 2: Pure CPU GBDT training & paired ensemble evaluation (0 GPU memory held)
-    v1_names, v2_names = _build_v2_to_v1_58_mapper()
     threads = 12
     results: dict[str, Any] = {}
 
@@ -166,16 +145,19 @@ def main() -> int:
             is_nl_va = y_va == N_CURVES
 
             var_res: dict[str, Any] = {}
-            for feat_tag, use_58 in (("v1_58f", True), ("v1_80f", False)):
+            for feat_tag, subset in (("v1_58f", "v1_58"), ("v1_80f", "full")):
                 c_tr = tr_d["candidate_features"].numpy()
                 c_va = va_d["candidate_features"].numpy()
                 c_te = te_d["candidate_features"].numpy()
-                if use_58:
-                    c_tr = map_cand_v2_to_v1_58(c_tr, v1_names, v2_names)
-                    c_va = map_cand_v2_to_v1_58(c_va, v1_names, v2_names)
-                    c_te = map_cand_v2_to_v1_58(c_te, v1_names, v2_names)
 
-                gbdt = PhysicsGBDTSolver(iterations=1000, depth=6, learning_rate=0.045, thread_count=threads, v1_style=True)
+                gbdt = PhysicsGBDTSolver(
+                    iterations=1000,
+                    depth=6,
+                    learning_rate=0.045,
+                    thread_count=threads,
+                    v1_style=True,
+                    cand_subset=subset,
+                )
                 gbdt.fit(
                     tr_d["global_features"].numpy(),
                     c_tr,

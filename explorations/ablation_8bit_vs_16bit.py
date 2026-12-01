@@ -406,8 +406,8 @@ def run_ablation_suite(cache_paths: dict[str, dict[str, Path]], out_dir: Path, t
         va_d = torch.load(cache_paths[variant]["val"], map_location="cpu", weights_only=False)
         te_d = torch.load(cache_paths[variant]["test"], map_location="cpu", weights_only=False)
 
-        # A. Train PhysicsGBDTSolver from scratch
-        gbdt = PhysicsGBDTSolver(iterations=950, depth=6, learning_rate=0.045, thread_count=threads)
+        # A. Train PhysicsGBDTSolver (Ranker variant) from scratch
+        gbdt = PhysicsGBDTSolver(iterations=950, depth=6, learning_rate=0.045, thread_count=threads, v1_style=False)
         gbdt.fit(
             tr_d["global_features"].numpy(),
             tr_d["candidate_features"].numpy(),

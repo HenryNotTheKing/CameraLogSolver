@@ -31,6 +31,87 @@ N_CURVES = len(CANDIDATE_CURVE_IDS)               # 14
 _IDX_PURITY_P98 = 25
 _IDX_SECTOR_REL = [27, 28, 29, 30, 31, 32, 33, 34]
 
+V1_58_CANDIDATE_FEATURE_NAMES: tuple[str, ...] = (
+    "edge_collinear_med", "edge_collinear_p25", "edge_collinear_p75",
+    "edge_collinear_dark", "edge_collinear_mid", "edge_collinear_bright",
+    "edge_signed_bow_mean", "edge_signed_bow_abs",
+    "nlf_affine_nrmse", "nlf_quad_curvature", "nlf_neg_slope_penalty", "nlf_decoded_skew_abs",
+    "gamut_neg_lin_frac_1e3", "gamut_neg_lin_frac_1e2", "gamut_neg_lin_min",
+    "gamut_imag_frac_1_00", "gamut_imag_frac_1_04",
+    "gamut_purity_p50", "gamut_purity_p90", "gamut_purity_p98", "gamut_purity_p995",
+    "gamut_sector_p95_0", "gamut_sector_p95_1", "gamut_sector_p95_2", "gamut_sector_p95_3",
+    "gamut_sector_p95_4", "gamut_sector_p95_5", "gamut_sector_p95_6", "gamut_sector_p95_7",
+    "black_delta_norm", "black_below_violation", "black_true_match_err", "black_video_levels_err",
+    "expo_log_key_stops", "expo_abs_stops", "clip_code1_violation", "clip_ei_table_match", "slope_per_stop_norm",
+    "edge_collinear_med__delta_min", "edge_collinear_med__zscore",
+    "edge_signed_bow_abs__delta_min", "edge_signed_bow_abs__zscore",
+    "nlf_affine_nrmse__delta_min", "nlf_affine_nrmse__zscore",
+    "nlf_quad_curvature__delta_min", "nlf_quad_curvature__zscore",
+    "nlf_decoded_skew_abs__delta_min", "nlf_decoded_skew_abs__zscore",
+    "gamut_neg_lin_frac_1e3__delta_min", "gamut_neg_lin_frac_1e3__zscore",
+    "gamut_imag_frac_1_00__delta_min", "gamut_imag_frac_1_00__zscore",
+    "gamut_purity_p98__delta_min", "gamut_purity_p98__zscore",
+    "black_below_violation__delta_min", "black_below_violation__zscore",
+    "expo_abs_stops__delta_min", "expo_abs_stops__zscore",
+)
+
+V2_80_CANDIDATE_FEATURE_NAMES: tuple[str, ...] = (
+    "edge_collinear_med", "edge_collinear_p25", "edge_collinear_p75",
+    "edge_collinear_toe", "edge_collinear_lowmid", "edge_collinear_mid", "edge_collinear_bright",
+    "edge_toe_to_mid_ratio", "edge_signed_bow_mean", "edge_signed_bow_abs",
+    "nlf_affine_nrmse", "nlf_quad_curvature", "nlf_neg_slope_penalty", "nlf_decoded_skew_abs",
+    "noise_peak_knee_err", "noise_toe_slope", "has_linear_toe_flag",
+    "gamut_neg_lin_frac_1e3", "gamut_neg_lin_frac_1e2", "gamut_neg_lin_min", "gamut_neg_ch_depth_p01",
+    "gamut_imag_frac_1_00", "gamut_imag_frac_1_04",
+    "gamut_purity_p50", "gamut_purity_p90", "gamut_purity_p98", "gamut_purity_p995",
+    "gamut_sector_rel_0", "gamut_sector_rel_1", "gamut_sector_rel_2", "gamut_sector_rel_3",
+    "gamut_sector_rel_4", "gamut_sector_rel_5", "gamut_sector_rel_6", "gamut_sector_rel_7",
+    "uv_aspect_ratio", "uv_angle_sin", "uv_angle_cos", "uv_neutral_dist",
+    "black_delta_norm", "black_below_violation", "black_true_match_err", "black_video_levels_err",
+    "expo_log_key_stops", "expo_abs_stops", "clip_code1_violation", "clip_ei_table_match", "slope_per_stop_norm",
+    "edge_collinear_med__delta_min", "edge_collinear_med__zscore",
+    "edge_collinear_toe__delta_min", "edge_collinear_toe__zscore",
+    "edge_toe_to_mid_ratio__delta_min", "edge_toe_to_mid_ratio__zscore",
+    "edge_signed_bow_abs__delta_min", "edge_signed_bow_abs__zscore",
+    "nlf_affine_nrmse__delta_min", "nlf_affine_nrmse__zscore",
+    "nlf_quad_curvature__delta_min", "nlf_quad_curvature__zscore",
+    "nlf_decoded_skew_abs__delta_min", "nlf_decoded_skew_abs__zscore",
+    "noise_peak_knee_err__delta_min", "noise_peak_knee_err__zscore",
+    "gamut_neg_lin_frac_1e3__delta_min", "gamut_neg_lin_frac_1e3__zscore",
+    "gamut_neg_ch_depth_p01__delta_min", "gamut_neg_ch_depth_p01__zscore",
+    "gamut_imag_frac_1_00__delta_min", "gamut_imag_frac_1_00__zscore",
+    "gamut_purity_p98__delta_min", "gamut_purity_p98__zscore",
+    "uv_aspect_ratio__delta_min", "uv_aspect_ratio__zscore",
+    "uv_neutral_dist__delta_min", "uv_neutral_dist__zscore",
+    "black_below_violation__delta_min", "black_below_violation__zscore",
+    "expo_abs_stops__delta_min", "expo_abs_stops__zscore",
+)
+_V2_IDX_MAP: dict[str, int] = {n: i for i, n in enumerate(V2_80_CANDIDATE_FEATURE_NAMES)}
+
+
+def project_cand_v2_to_v1_58(cand_feats: np.ndarray) -> np.ndarray:
+    """Deterministically project `(N, 14, 80)` candidate features onto the canonical 58-feature subset."""
+    if cand_feats.shape[2] == len(V1_58_CANDIDATE_FEATURE_NAMES):
+        return cand_feats.astype(np.float32)
+    if cand_feats.shape[2] != len(V2_80_CANDIDATE_FEATURE_NAMES):
+        raise ValueError(f"Expected 58 or 80 candidate features, got {cand_feats.shape[2]}")
+    n, k, _ = cand_feats.shape
+    out = np.zeros((n, k, len(V1_58_CANDIDATE_FEATURE_NAMES)), dtype=np.float32)
+    p98 = cand_feats[:, :, _V2_IDX_MAP["gamut_purity_p98"]]
+    denom = np.maximum(p98, 0.05) + 0.05
+    for j, name in enumerate(V1_58_CANDIDATE_FEATURE_NAMES):
+        if name in _V2_IDX_MAP:
+            out[:, :, j] = cand_feats[:, :, _V2_IDX_MAP[name]]
+        elif name == "edge_collinear_dark":
+            out[:, :, j] = 0.5 * (
+                cand_feats[:, :, _V2_IDX_MAP["edge_collinear_toe"]]
+                + cand_feats[:, :, _V2_IDX_MAP["edge_collinear_lowmid"]]
+            )
+        elif name.startswith("gamut_sector_p95_"):
+            sec_i = name.split("_")[-1]
+            out[:, :, j] = cand_feats[:, :, _V2_IDX_MAP[f"gamut_sector_rel_{sec_i}"]] * denom
+    return out
+
 
 def _append_abs_sector_p95(cand_feats: np.ndarray) -> np.ndarray:
     """Reconstruct and append absolute 8-sector gamut_sector_p95_0..7 from cached gamut_sector_rel & purity_p98."""
@@ -81,7 +162,8 @@ class PhysicsGBDTSolver:
         learning_rate: float = 0.045,
         thread_count: int = 12,
         random_seed: int = 42,
-        v1_style: bool = False,
+        v1_style: bool = True,
+        cand_subset: str = "v1_58",
     ) -> None:
         self.iterations = iterations
         self.depth = depth
@@ -89,6 +171,7 @@ class PhysicsGBDTSolver:
         self.thread_count = max(1, min(thread_count, 16))
         self.random_seed = random_seed
         self.v1_style = v1_style
+        self.cand_subset = cand_subset if v1_style else "full"
 
         self.not_log_clf: Optional[CatBoostClassifier] = None
         self.cand_scorer: Optional[CatBoostClassifier] = None
@@ -168,6 +251,17 @@ class PhysicsGBDTSolver:
             getattr(self, "curve_mu", None) is None and isinstance(self.multiclass_clf, CatBoostClassifier)
         )
 
+    def _prepare_cand_features(self, global_feats: np.ndarray, cand_feats: np.ndarray) -> np.ndarray:
+        """Align candidate feature dimensionality (58 vs 80) for training or legacy/v1 inference."""
+        subset = getattr(self, "cand_subset", None)
+        if subset == "v1_58":
+            return project_cand_v2_to_v1_58(cand_feats)
+        if subset is None and self._is_v1_checkpoint() and self.cand_scorer is not None:
+            expected_pair_dim = len(getattr(self.cand_scorer, "feature_names_", []))
+            if expected_pair_dim == N_CURVES + len(V1_58_CANDIDATE_FEATURE_NAMES) + global_feats.shape[1]:
+                return project_cand_v2_to_v1_58(cand_feats)
+        return cand_feats.astype(np.float32)
+
     def fit(
         self,
         train_glob: np.ndarray,
@@ -177,6 +271,10 @@ class PhysicsGBDTSolver:
         val_cand: Optional[np.ndarray] = None,
         val_labels: Optional[np.ndarray] = None,
     ) -> dict[str, float]:
+        train_cand = self._prepare_cand_features(train_glob, train_cand)
+        if val_glob is not None and val_cand is not None:
+            val_cand = self._prepare_cand_features(val_glob, val_cand)
+
         if getattr(self, "v1_style", False):
             # Exact v1 architecture: Not-Log gate + v1 pair scorer + pure MultiClass Classifier (depth=6, no Ranker dilution)
             X_nl_tr = self._build_not_log_features(train_glob, train_cand)
@@ -387,6 +485,7 @@ class PhysicsGBDTSolver:
 
     def predict_batch(self, global_feats: np.ndarray, cand_feats: np.ndarray) -> GBDTPredictionBatch:
         assert self.not_log_clf is not None and self.cand_scorer is not None
+        cand_feats = self._prepare_cand_features(global_feats, cand_feats)
         n = global_feats.shape[0]
         X_nl = self._build_not_log_features(global_feats, cand_feats)
         nl_prob = self.not_log_clf.predict_proba(X_nl)[:, 1].astype(np.float32)
@@ -560,7 +659,9 @@ def main(argv: Optional[list[str]] = None) -> int:
     ap.add_argument("--depth", type=int, default=6)
     ap.add_argument("--lr", type=float, default=0.045)
     ap.add_argument("--workers", type=int, default=12)
-    ap.add_argument("--v1-style", action="store_true", help="Use v1 pure classifier architecture without Ranker/curve_mu z-score")
+    ap.add_argument("--v1-style", dest="v1_style", action="store_true", default=True, help="Use optimal v1 pure classifier architecture (default)")
+    ap.add_argument("--ranker-style", dest="v1_style", action="store_false", help="Exploratory: use QuerySoftMax CatBoostRanker + curve_mu z-score")
+    ap.add_argument("--cand-subset", choices=["v1_58", "full"], default="v1_58", help="Candidate feature set ('v1_58' optimal default or 'full' 80f)")
     args = ap.parse_args(argv)
 
     workers = max(1, min(args.workers, 16))
@@ -577,6 +678,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             learning_rate=args.lr,
             thread_count=workers,
             v1_style=args.v1_style,
+            cand_subset=args.cand_subset,
         )
         metrics = solver.fit(
             train_glob=tr["global_features"],
